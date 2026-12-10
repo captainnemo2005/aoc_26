@@ -1,76 +1,44 @@
 use itertools::Itertools;
 
-#[aoc::main(08)]
-fn main(input: &str) -> (usize, usize) {
-    let boxes = input
-        .lines()
-        .map(|l| {
-            l.split(',')
-                .map(|c| c.parse::<isize>().unwrap())
-                .collect_vec()
-        })
-        .collect_vec();
-
-    let mut pairs = boxes
-        .iter()
-        .enumerate()
-        .tuple_combinations()
-        .map(|((i, a), (j, b))| {
-            let dist: isize = a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum();
-            (dist, i, j)
-        })
-        .collect::<Vec<_>>();
-    pairs.sort_unstable();
-
-    let n = boxes.len();
-    let mut parent: Vec<usize> = (0..n).collect();
-    let mut size: Vec<usize> = vec![1; n];
-    let mut components = n;
-    let (mut p1, mut p2) = (0, 0);
-    for (idx, &(_, i, j)) in pairs.iter().enumerate() {
-        if union(&mut parent, &mut size, i, j) {
-            components -= 1;
-            if components == 1 {
-                p2 = (boxes[i][0] * boxes[j][0]) as usize;
-            }
+/// Char at 0-indexed position `i` of the grown password, without building it.
+///
+/// Step k appends the reversed `k` chars at indices `k-1..2k-1`. That block
+/// starts at `seed.len() + (k-1)k/2`, and its j-th char is a copy of index
+/// `2k - 2 - j`. So we keep jumping back to the source index until we land
+/// inside the seed. Each jump takes i down to roughly sqrt(i), so it's fast.
+fn char_at(seed: &[char], mut i: usize) -> char {
+    while i >= seed.len() {
+        let n = i - seed.len(); // position within the appended part
+        // Find the step k whose block contains n: (k-1)k/2 <= n < k(k+1)/2.
+        let mut k = ((((8 * n + 1) as f64).sqrt() + 1.0) / 2.0) as usize;
+        while (k - 1) * k / 2 > n {
+            k -= 1;
         }
-
-        if idx + 1 == 1000 {
-            let mut circuit_sizes: Vec<usize> = (0..n)
-                .filter(|&k| parent[k] == k)
-                .map(|k| size[k])
-                .collect();
-            circuit_sizes.sort_unstable_by(|a, b| b.cmp(a));
-            p1 = circuit_sizes[0] * circuit_sizes[1] * circuit_sizes[2];
+        while k * (k + 1) / 2 <= n {
+            k += 1;
         }
-
-        if components == 1 {
-            break;
-        }
+        let j = n - (k - 1) * k / 2;
+        i = 2 * k - 2 - j;
     }
+    seed[i]
+}
+
+/// `length` chars of the password from 1-indexed position `start + offset`.
+fn password(seed: &str, start: usize, length: usize, offset: usize) -> String {
+    let seed = seed.chars().collect_vec();
+    let start = start + offset - 1;
+    (start..start + length).map(|i| char_at(&seed, i)).collect()
+}
+
+#[aoc::main(08)]
+fn main(input: &str) -> (String, String) {
+    let mut values = input.lines().map(|line| line.split_once(": ").unwrap().1);
+    let seed = values.next().unwrap();
+    let start: usize = values.next().unwrap().parse().unwrap();
+    let length: usize = values.next().unwrap().parse().unwrap();
+
+    let p1 = password(seed, start, length, 0);
+    let p2 = password(seed, start, length, 100_000_000_000_000);
 
     (p1, p2)
-}
-
-fn find(parent: &mut Vec<usize>, i: usize) -> usize {
-    if parent[i] != i {
-        parent[i] = find(parent, parent[i]);
-    }
-    parent[i]
-}
-
-fn union(parent: &mut Vec<usize>, size: &mut Vec<usize>, i: usize, j: usize) -> bool {
-    let ri = find(parent, i);
-    let rj = find(parent, j);
-    if ri == rj {
-        return false;
-    }
-    if size[ri] < size[rj] {
-        parent[ri] = rj;
-        size[rj] += size[ri];
-    } else {
-        parent[rj] = ri;
-        size[ri] += size[rj];
-    }
-    true
 }
